@@ -28,19 +28,26 @@ struct GameView: View {
                 }
                 .tag(0)
             
-            LiveStandingsView(game: viewModel.game)
-                .tabItem {
-                    Label("Standings", systemImage: "list.bullet")
+            LiveStandingsView(
+                game: viewModel.game,
+                onQuit: {
+                    showingQuitAlert = true
                 }
-                .tag(1)
+            )
+            .tabItem {
+                Label("Standings", systemImage: "list.bullet")
+            }
+            .tag(1)
         }
         .navigationTitle("Game")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(true)
         .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Quit") {
                     showingQuitAlert = true
                 }
+                .foregroundStyle(.red)
             }
         }
         .alert("Quit Game?", isPresented: $showingQuitAlert) {

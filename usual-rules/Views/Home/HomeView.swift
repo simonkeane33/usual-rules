@@ -12,7 +12,6 @@ struct HomeView: View {
     @Query(sort: \Game.lastModifiedAt, order: .reverse) private var allGames: [Game]
     @Environment(\.modelContext) private var modelContext
     @State private var showingNewGame = false
-    @State private var showingDebug = false
     @State private var gameToNavigate: Game?
     @State private var gameToDelete: Game?
     @State private var showingDeleteAlert = false
@@ -30,33 +29,32 @@ struct HomeView: View {
     }
     
     var body: some View {
+        let _ = print("🐛 DEBUG: games.count = \(allGames.count)")
+        let _ = print("🐛 DEBUG: games.isEmpty = \(allGames.isEmpty)")
+        
         ZStack(alignment: .bottomTrailing) {
-            // Existing content (empty state or game list)
-            Group {
-                if allGames.isEmpty {
-                    emptyStateView
-                } else {
-                    gameListView
-                }
+            // Content (empty state or game list)
+            if allGames.isEmpty {
+                emptyStateView
+            } else {
+                gameListView
             }
             
-            // Floating Action Button (only show when games exist)
-            if !allGames.isEmpty {
-                Button {
-                    showingNewGame = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.white)
-                        .frame(width: 56, height: 56)
-                        .background(Color.accentColor)
-                        .clipShape(Circle())
-                        .shadow(color: .black.opacity(0.3), radius: 8, x: 0, y: 4)
-                }
-                .padding(.trailing, 20)
-                .padding(.bottom, 20)
+            // Floating Action Button (always visible)
+            Button {
+                showingNewGame = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.title2)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Color.accentColor)
+                    .clipShape(Circle())
+                    .shadow(color: .black.opacity(0.3), radius: 8, x: 0, y: 4)
             }
+            .padding(.trailing, 20)
+            .padding(.bottom, 20)
         }
         .navigationTitle("Golf Skins")
         .navigationDestination(for: Game.self) { game in
@@ -72,16 +70,6 @@ struct HomeView: View {
             GameShellView(game: game)
         }
         .toolbar {
-            #if DEBUG
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button {
-                    showingDebug = true
-                } label: {
-                    Text("Debug")
-                }
-            }
-            #endif
-            
             // Rules button
             ToolbarItem(placement: .navigationBarTrailing) {
                 NavigationLink {
@@ -103,18 +91,6 @@ struct HomeView: View {
         .sheet(isPresented: $showingNewGame) {
             NewGameFlowView { game in
                 gameToNavigate = game
-            }
-        }
-        .sheet(isPresented: $showingDebug) {
-            NavigationStack {
-                Phase1RootView()
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarTrailing) {
-                            Button("Done") {
-                                showingDebug = false
-                            }
-                        }
-                    }
             }
         }
         .alert("Delete Game?", isPresented: $showingDeleteAlert) {
@@ -159,56 +135,91 @@ struct HomeView: View {
     }
     
     private func deleteGame(_ game: Game) {
-        withAnimation {
-            // Delete the game (cascade delete will handle HoleScores)
-            modelContext.delete(game)
+        print("🐛 DEBUG: deleteGame called for game: \(game.course.name)")
+        print("🐛 DEBUG: games.count before delete: \(allGames.count)")
+        
+        // Delete the game from SwiftData (cascade delete will handle HoleScores)
+        modelContext.delete(game)
+        
+        // Explicitly save the deletion
+        do {
+            try modelContext.save()
+            print("🐛 DEBUG: Game deleted and saved successfully")
+            print("🐛 DEBUG: games.count after delete: \(allGames.count)")
             
-            // Save the deletion
+            // Recalculate player stats since this game contributed to their stats
             do {
-                try modelContext.save()
-                
-                // Recalculate player stats since this game contributed to their stats
-                do {
-                    try PlayerStatsService.recalculate(context: modelContext)
-                } catch {
-                    // Stats recalculation failed, but game was deleted
-                    // Show error alert
-                    errorType = .statsRecalculationFailure
-                    showingErrorAlert = true
-                }
+                try PlayerStatsService.recalculate(context: modelContext)
+                print("🐛 DEBUG: Player stats recalculated successfully")
             } catch {
-                // Deletion failed
-                errorType = .saveFailure
+                // Stats recalculation failed, but game was deleted
+                print("🐛 DEBUG: Stats recalculation failed: \(error)")
+                errorType = .statsRecalculationFailure
                 showingErrorAlert = true
             }
+        } catch {
+            // Deletion failed
+            print("🐛 DEBUG: Save failed: \(error)")
+            errorType = .saveFailure
+            showingErrorAlert = true
         }
     }
     
     // MARK: - Computed Views
     
     private var emptyStateView: some View {
-        ContentUnavailableView {
-            Label("No Games Yet", systemImage: "figure.golf")
-        } description: {
-            Text("Start your first game to begin tracking scores and winnings")
-        } actions: {
-            Button {
-                showingNewGame = true
-            } label: {
-                Text("Start New Game")
-                    .font(.headline)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+        VStack(spacing: 24) {
+            Spacer()
             
-            NavigationLink {
-                RulesView()
-            } label: {
-                Text("View Game Rules")
-                    .font(.subheadline)
+            // Golf icon
+            Image(systemName: "figure.golf")
+                .font(.system(size: 72))
+                .foregroundStyle(.secondary)
+            
+            // Title
+            Text("No Games Yet")
+                .font(.title2)
+                .fontWeight(.semibold)
+            
+            // Description
+            Text("Tap the + button to start your first game")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 40)
+            
+            // Action buttons
+            VStack(spacing: 12) {
+                Button {
+                    showingNewGame = true
+                } label: {
+                    Text("Start New Game")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: 200)
+                        .padding()
+                        .background(Color.accentColor)
+                        .cornerRadius(12)
+                }
+                
+                NavigationLink {
+                    RulesView()
+                } label: {
+                    Text("View Game Rules")
+                        .font(.headline)
+                        .foregroundStyle(Color.accentColor)
+                        .frame(maxWidth: 200)
+                        .padding()
+                        .background(Color.accentColor.opacity(0.1))
+                        .cornerRadius(12)
+                }
             }
-            .buttonStyle(.bordered)
+            .padding(.top, 8)
+            
+            Spacer()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground))
     }
     
     private var gameListView: some View {
@@ -228,6 +239,7 @@ struct HomeView: View {
                             }
                             
                             Button(role: .destructive) {
+                                print("🐛 DEBUG: Swipe delete triggered for game: \(game.course.name)")
                                 gameToDelete = game
                                 showingDeleteAlert = true
                             } label: {
@@ -246,6 +258,7 @@ struct HomeView: View {
                         }
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
+                                print("🐛 DEBUG: Swipe delete triggered for game: \(game.course.name)")
                                 gameToDelete = game
                                 showingDeleteAlert = true
                             } label: {

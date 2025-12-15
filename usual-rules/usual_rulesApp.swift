@@ -11,6 +11,7 @@ import SwiftData
 @main
 struct usual_rulesApp: App {
     let container: ModelContainer
+    @AppStorage("appearanceMode") private var appearanceMode: Int = AppearanceMode.system.rawValue
     
     init() {
         container = ModelContainerFactory.makeMainContainer()
@@ -20,6 +21,7 @@ struct usual_rulesApp: App {
         WindowGroup {
             AppRootView()
                 .modelContainer(container)
+                .preferredColorScheme(AppearanceMode(rawValue: appearanceMode)?.colorScheme)
                 .task {
                     do {
                         let context = container.mainContext

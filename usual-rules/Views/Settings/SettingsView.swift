@@ -9,8 +9,11 @@ import SwiftUI
 import SwiftData
 
 struct SettingsView: View {
+    @Environment(\.modelContext) private var modelContext
     @State private var showingPlayers = false
     @State private var showingCourses = false
+    @State private var showingDeleteAllConfirmation = false
+    @AppStorage("appearanceMode") private var appearanceMode: Int = AppearanceMode.system.rawValue
     
     var body: some View {
         List {
@@ -34,6 +37,19 @@ struct SettingsView: View {
                 } label: {
                     Label("Game Types", systemImage: "list.bullet")
                 }
+            }
+            
+            Section {
+                Picker("Appearance", selection: $appearanceMode) {
+                    ForEach(AppearanceMode.allCases) { mode in
+                        Text(mode.title).tag(mode.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Display")
+            } footer: {
+                Text("Choose how the app should appear. System follows your device settings.")
             }
             
             Section("Preferences") {
@@ -66,8 +82,53 @@ struct SettingsView: View {
                     Label("Game Rules", systemImage: "book.fill")
                 }
             }
+            
+            #if DEBUG
+            Section("Developer") {
+                Button {
+                    showingDeleteAllConfirmation = true
+                } label: {
+                    Label("Delete All Games (Debug)", systemImage: "trash")
+                }
+                .foregroundStyle(.red)
+            }
+            #endif
         }
         .navigationTitle("Settings")
+        .alert("Delete All Games?", isPresented: $showingDeleteAllConfirmation) {
+            Button("Cancel", role: .cancel) { }
+            Button("Delete All", role: .destructive) {
+                deleteAllGames()
+            }
+        } message: {
+            Text("This will permanently delete ALL games from the database. This action cannot be undone.")
+        }
+    }
+    
+    private func deleteAllGames() {
+        let descriptor = FetchDescriptor<Game>()
+        if let allGames = try? modelContext.fetch(descriptor) {
+            print("🐛 DEBUG: Deleting \(allGames.count) games from database")
+            for game in allGames {
+                modelContext.delete(game)
+            }
+            do {
+                try modelContext.save()
+                print("🐛 DEBUG: All games deleted successfully")
+                
+                // Recalculate player stats since games were deleted
+                do {
+                    try PlayerStatsService.recalculate(context: modelContext)
+                    print("🐛 DEBUG: Player stats recalculated after deleting all games")
+                } catch {
+                    print("🐛 DEBUG: Stats recalculation failed: \(error)")
+                }
+            } catch {
+                print("🐛 DEBUG: Failed to save deletion: \(error)")
+            }
+        } else {
+            print("🐛 DEBUG: Failed to fetch games for deletion")
+        }
     }
 }
 

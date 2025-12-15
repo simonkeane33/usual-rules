@@ -11,8 +11,15 @@ import SwiftData
 struct LiveStandingsView: View {
     @StateObject private var standingsViewModel: StandingsViewModel
     @Query private var holeScores: [HoleScore]
+    @Environment(\.dismiss) private var dismiss
+    @State private var showQuitAlert = false
     
-    init(game: Game) {
+    let game: Game
+    let onQuit: () -> Void
+    
+    init(game: Game, onQuit: @escaping () -> Void) {
+        self.game = game
+        self.onQuit = onQuit
         _standingsViewModel = StateObject(wrappedValue: StandingsViewModel(game: game))
     }
     
@@ -132,7 +139,8 @@ struct LiveStandingsView: View {
                 }
             }
         }
-        .navigationTitle("Standings")
+        .navigationTitle("Game")
+        .navigationBarTitleDisplayMode(.inline)
     }
     
     private func playerName(for playerId: UUID) -> String {
